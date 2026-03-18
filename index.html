@@ -1,1 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daily Wins</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        // Lucide icons as inline SVG components
+        const Plus = () => <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>;
+        const Check = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>;
+        const Calendar = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>;
+        const Download = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>;
+        const ChevronLeft = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>;
+        const ChevronRight = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>;
+        const Sparkles = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v18M3 12h18M6.5 6.5L12 12l5.5-5.5M6.5 17.5L12 12l5.5 5.5"/></svg>;
+        const Inbox = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>;
+        const Star = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>;
+        const X = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+        const Menu = ({className}) => <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>;
 
+        // Simple localStorage wrapper since we don't have the storage API
+        const storage = {
+            get: (key) => Promise.resolve({ value: localStorage.getItem(key) }),
+            set: (key, value) => {
+                localStorage.setItem(key, value);
+                return Promise.resolve();
+            }
+        };
+        
+        // Make it available globally
+        window.storage = storage;
+
+        const DailyWinsApp = () => {
+          const [wins, setWins] = useState({});
+          const [newWin, setNewWin] = useState('');
+          const [showInput, setShowInput] = useState(false);
+          const [viewDate, setViewDate] = useState(new Date());
+          const [showHistory, setShowHistory] = useState(false);
+          const [confetti, setConfetti] = useState([]);
+          const [selectedCategory, setSelectedCategory] = useState(null);
+          const [gentleMode, setGentleMode] = useState(false);
+          const [customWins, setCustomWins] = useState([]);
+          const [recentWins, setRecentWins] = useState([]);
+          const [showWelcome, setShowWelcome] = useState(true);
+          const [showRecent, setShowRecent] = useState(false);
+          const [showMenu, setShowMenu] = useState(false);
+          const [showConfetti, setShowConfetti] = useState(true);
+          const [showSuggestions, setShowSuggestions] = useState(false);
+          const [suggestions, setSuggestions] = useState([]);
+          const [lastExport, setLastExport] = useState(null);
+          const [showExportReminder, setShowExportReminder] = useState(false);
+          const [exportReminderDismissed, setExportReminderDismissed] = useState(false);
+          const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+          const QUICK_ADD_LIMIT = 15;
+
+          const categories = {
+            'Self-care': ['Brushed teeth', 'Took a shower', 'Did skincare', 'Got dressed'],
+            'Nourishment': ['Ate something', 'Cooked a meal', 'Drank water'],
+            'Connection': ['Went outside', 'Talked to someone', 'Messaged a friend'],
+            'Tasks': ['Cleaned something', 'Organized space']
+          };
+
+          const gentleEssentials = [
+            'Drank water',
+            'Ate something', 
+            'Rested',
+            'Stayed safe'
+          ];
+
+          const categoryColors = {
+            'Self-care': '#8b5cf6',
+            'Nourishment': '#10b981',
+            'Connection': '#3b82f6',
+            'Tasks': '#f59e0b',
+            'Other': '#6b7280'
+          };
+
+          const encouragingMessages = [
+            "Today asked a lot. Here's what you were able to do.",
+            "You showed up today. That matters.",
+            "Here's what happened today.",
+            "Every small thing counts. Here's your day.",
+            "You did what you could. That's enough."
+          ];
+
+          const gentleMessages = [
+            "You're allowed to rest.",
+            "Just being here is enough.",
+            "No expectations today.",
+            "You don't have to do anything.",
+            "It's okay to just exist today."
+          ];
+
+          const [message] = useState(
+            gentleMode 
+              ? gentleMessages[Math.floor(Math.random() * gentleMessages.length)]
+              : encouragingMessages[Math.floor(Math.random() * encouragingMessages.length)]
+          );
+
+          useEffect(() => {
+            const loadData = async () => {
+              try {
+                const result = await storage.get('daily-wins-data');
+                if (result && result.value) {
+                  setWins(JSON.parse(result.value));
+                }
+              } catch (error) {
+                console.log('No existing data found, starting fresh');
+              }
+              
+              try {
+                const customResult = await storage.get('custom-wins-pinned');
+                if (customResult && customResult.value) {
+                  setCustomWins(JSON.parse(customResult.value));
+                }
+              } catch (error) {
+                console.log('No custom wins found');
+              }
+
+              try {
+                const recentResult = await storage.get('recent-wins');
+                if (recentResult && recentResult.value) {
+                  setRecentWins(JSON.parse(recentResult.value));
+                }
+              } catch (error) {
+                console.log('No recent wins found');
+              }
+
+              try {
+                const welcomeResult = await storage.get('seen-welcome');
+                if (welcomeResult && welcomeResult.value) {
+                  setShowWelcome(false);
+                }
+              } catch (error) {
+                setShowWelcome(true);
+              }
+
+              try {
+                const exportResult = await storage.get('last-export');
+                if (exportResult && exportResult.value) {
+                  setLastExport(exportResult.value);
+                }
+              } catch (error) {
+                setLastExport(null);
+              }
+
+              try {
+                const dismissedResult = await storage.get('export-reminder-dismissed');
+                if (dismissedResult && dismissedResult.value === 'true') {
+                  setExportReminderDismissed(true);
+                }
+              } catch (error) {
+                setExportReminderDismissed(false);
+              }
+            };
+            loadData();
+          }, []);
+
+          useEffect(() => {
+            if (!lastExport || exportReminderDismissed) return;
+            
+            const daysSinceExport = (Date.now() - new Date(lastExport).getTime()) / (1000 * 60 * 60 * 24);
+            if (daysSinceExport >= 7) {
+              setShowExportReminder(true);
+            }
+          }, [lastExport, exportReminderDismissed]);
+
+          const saveWins = async (updatedWins) => {
+            setWins(updatedWins);
+            try {
+              await storage.set('daily-wins-data', JSON.stringify(updatedWins));
+            } catch (error) {
+              console.error('Error saving data:', error);
+            }
+          };
+
+          const saveCustomWins = async (updatedCustomWins) => {
+            setCustomWins(updatedCustomWins);
+            try {
+              await storage.set('custom-wins-pinned', JSON.stringify(updatedCustomWins));
+            } catch (error) {
+              console.error('Error saving custom wins:', error);
+            }
+          };
+
+          const saveRecentWins = async (updatedRecentWins) => {
+            setRecentWins(updatedRecentWins);
+            try {
+              await storage.set('recent-wins', JSON.stringify(updatedRecentWins));
+            } catch (error) {
+              console.error('Error saving recent wins:', error);
+            }
+          };
+
+          const getDateKey = (date) => {
+            return date.toISOString().split('T')[0];
+          };
+
+          const getTodayKey = () => {
+            return getDateKey(new Date());
+          };
+
+          const getViewDateKey = () => {
+            return getDateKey(viewDate);
+          };
+
+          const getTodayWins = () => {
+            return wins[getTodayKey()] || [];
+          };
+
+          const getViewDateWins = () => {
+            return wins[getViewDateKey()] || [];
+          };
+
+          const getCategoryForWin = (winText) => {
+            for (const [category, winsList] of Object.entries(categories)) {
+              if (winsList.includes(winText)) {
+                return category;
+              }
+            }
+            const customWin = customWins.find(w => w.text === winText);
+            if (customWin) {
+              return customWin.category;
+            }
+            return 'Other';
+          };
+
+          const triggerConfetti = () => {
+            if (showConfetti && !prefersReducedMotion && !gentleMode) {
+              const newConfetti = Array.from({ length: 30 }, (_, i) => ({
+                id: Date.now() + i,
+                left: Math.random() * 100,
+                delay: Math.random() * 200,
+                duration: 1000 + Math.random() * 1000
+              }));
+              setConfetti(newConfetti);
+              setTimeout(() => setConfetti([]), 2000);
+            }
+          };
+
+          const addOrUpdateRecentWin = (winText, category) => {
+            const normalizedText = winText.trim().toLowerCase();
+            const now = new Date().toISOString();
+            
+            const existingIndex = recentWins.findIndex(
+              w => w.text.toLowerCase() === normalizedText
+            );
+
+            let updated;
+            if (existingIndex >= 0) {
+              updated = [...recentWins];
+              updated[existingIndex] = {
+                ...updated[existingIndex],
+                last_used_at: now
+              };
+            } else {
+              const newRecentWin = {
+                id: Date.now(),
+                text: winText.trim(),
+                category: category,
+                created_at: now,
+                last_used_at: now,
+                is_pinned: false,
+                is_tucked: false
+              };
+              updated = [newRecentWin, ...recentWins];
+            }
+
+            saveRecentWins(updated);
+          };
+
+          const addWin = (winText, category = null) => {
+            if (winText.trim()) {
+              const dateKey = getTodayKey();
+              const winCategory = category || getCategoryForWin(winText);
+              const updatedWins = {
+                ...wins,
+                [dateKey]: [...(wins[dateKey] || []), { 
+                  id: Date.now(), 
+                  text: winText, 
+                  time: new Date().toISOString(),
+                  category: winCategory
+                }]
+              };
+              saveWins(updatedWins);
+              setNewWin('');
+              setShowInput(false);
+              setShowSuggestions(false);
+              triggerConfetti();
+              
+              const isInCategories = Object.values(categories).flat().includes(winText);
+              const isInCustom = customWins.some(w => w.text === winText);
+              const isGentleEssential = gentleEssentials.includes(winText);
+              
+              if (!isInCategories && !isInCustom && !isGentleEssential) {
+                addOrUpdateRecentWin(winText, winCategory);
+              }
+            }
+          };
+
+          const addQuickWin = (winText) => {
+            const dateKey = getTodayKey();
+            const winCategory = getCategoryForWin(winText);
+            const updatedWins = {
+              ...wins,
+              [dateKey]: [...(wins[dateKey] || []), { 
+                id: Date.now(), 
+                text: winText, 
+                time: new Date().toISOString(),
+                category: winCategory
+              }]
+            };
+            saveWins(updatedWins);
+            triggerConfetti();
+          };
+
+          const removeWin = (id) => {
+            const dateKey = getTodayKey();
+            const updatedWins = {
+              ...wins,
+              [dateKey]: wins[dateKey].filter(win => win.id !== id)
+            };
+            saveWins(updatedWins);
+          };
+
+          const pinWinToQuickAdd = (recentWin) => {
+            if (customWins.length >= QUICK_ADD_LIMIT) {
+              alert(`Quick Add is meant to stay small (${QUICK_ADD_LIMIT} max). You can swap something out.`);
+              return;
+            }
+
+            const newCustomWin = {
+              text: recentWin.text,
+              category: recentWin.category
+            };
+            saveCustomWins([...customWins, newCustomWin]);
+
+            const updated = recentWins.map(w => 
+              w.id === recentWin.id ? { ...w, is_pinned: true } : w
+            );
+            saveRecentWins(updated);
+          };
+
+          const unpinWinFromQuickAdd = (winText) => {
+            const updated = customWins.filter(w => w.text !== winText);
+            saveCustomWins(updated);
+
+            const updatedRecent = recentWins.map(w => 
+              w.text.toLowerCase() === winText.toLowerCase() ? { ...w, is_pinned: false } : w
+            );
+            saveRecentWins(updatedRecent);
+          };
+
+          const tuckAwayWin = (recentWin) => {
+            const updated = recentWins.map(w => 
+              w.id === recentWin.id ? { ...w, is_tucked: true } : w
+            );
+            saveRecentWins(updated);
+          };
+
+          const exportJSON = () => {
+            const exportObj = {
+              exportDate: new Date().toISOString(),
+              data: Object.keys(wins).map(date => ({
+                date: date,
+                wins: wins[date].map(w => ({
+                  text: w.text,
+                  time: w.time,
+                  category: w.category || 'Other'
+                }))
+              }))
+            };
+            
+            const dataStr = JSON.stringify(exportObj, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `daily-wins-${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            
+            updateLastExport();
+          };
+
+          const exportCSV = () => {
+            let csv = 'Date,Win,Time,Category\n';
+            
+            Object.keys(wins).sort().forEach(date => {
+              wins[date].forEach(win => {
+                const time = new Date(win.time).toLocaleTimeString();
+                const category = win.category || 'Other';
+                csv += `${date},"${win.text}",${time},${category}\n`;
+              });
+            });
+            
+            const dataBlob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `daily-wins-${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+            
+            updateLastExport();
+          };
+
+          const updateLastExport = async () => {
+            const now = new Date().toISOString();
+            setLastExport(now);
+            setShowExportReminder(false);
+            try {
+              await storage.set('last-export', now);
+            } catch (error) {
+              console.error('Error saving export timestamp:', error);
+            }
+          };
+
+          const dismissExportReminder = async () => {
+            setShowExportReminder(false);
+            setExportReminderDismissed(true);
+            try {
+              await storage.set('export-reminder-dismissed', 'true');
+            } catch (error) {
+              console.error('Error saving reminder dismissal:', error);
+            }
+          };
+
+          const changeViewDate = (days) => {
+            const newDate = new Date(viewDate);
+            newDate.setDate(newDate.getDate() + days);
+            setViewDate(newDate);
+          };
+
+          const dismissWelcome = async () => {
+            setShowWelcome(false);
+            try {
+              await storage.set('seen-welcome', 'true');
+            } catch (error) {
+              console.error('Error saving welcome state:', error);
+            }
+          };
+
+          const handleInputChange = (e) => {
+            const value = e.target.value;
+            setNewWin(value);
+            
+            if (value.trim().length >= 2) {
+              const allPossibleWins = recentWins.map(w => w.text);
+              
+              const matches = allPossibleWins.filter(win => 
+                win.toLowerCase().includes(value.toLowerCase()) &&
+                win.toLowerCase() !== value.toLowerCase()
+              );
+              
+              const uniqueMatches = [...new Set(matches)].slice(0, 5);
+              
+              setSuggestions(uniqueMatches);
+              setShowSuggestions(uniqueMatches.length > 0);
+            } else {
+              setShowSuggestions(false);
+              setSuggestions([]);
+            }
+          };
+
+          const selectSuggestion = (suggestion) => {
+            setNewWin(suggestion);
+            setShowSuggestions(false);
+            setSuggestions([]);
+          };
+
+          const isToday = getDateKey(viewDate) === getTodayKey();
+          const displayWins = isToday ? getTodayWins() : getViewDateWins();
+          
+          const visibleRecentWins = recentWins
+            .filter(w => !w.is_tucked)
+            .sort((a, b) => new Date(b.last_used_at) - new Date(a.last_used_at));
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 p-4 sm:p-8 relative overflow-hidden">
+              {showWelcome && (
+                <div className="fixed inset-0 bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 flex items-center justify-center z-50 p-4">
+                  <div className="bg-white rounded-2xl shadow-2xl p-8 sm:p-12 max-w-lg w-full text-center">
+                    <h1 className="text-3xl font-light text-gray-700 mb-6">Welcome</h1>
+                    <div className="text-left space-y-4 text-gray-600 mb-8">
+                      <p>This isn't a habit tracker.</p>
+                      <p>There are no streaks here.<br/>No missed days.<br/>No trying harder.</p>
+                      <p>This app is just a place to record what you were able to do.</p>
+                      <p>Some days that might be a lot.<br/>Some days it might be staying alive.</p>
+                      <p className="font-medium">Both matter.</p>
+                    </div>
+                    <button
+                      onClick={dismissWelcome}
+                      className="px-8 py-3 bg-purple-500 text-white rounded-full hover:bg-purple-600 transition-colors shadow-md text-lg"
+                    >
+                      Get started
+                    </button>
+                    <p className="text-xs text-gray-400 mt-6">
+                      Your wins are stored privately on your device. Only you can see them.<br/>
+                      Browser data can be cleared by updates or settings. Export occasionally if you want to keep it.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {confetti.map(piece => (
+                <div
+                  key={piece.id}
+                  className="absolute w-2 h-2 rounded-full animate-bounce"
+                  style={{
+                    left: `${piece.left}%`,
+                    top: '-10px',
+                    animationDelay: `${piece.delay}ms`,
+                    animationDuration: `${piece.duration}ms`,
+                    background: ['#8b5cf6', '#10b981', '#3b82f6', '#f59e0b', '#ec4899'][Math.floor(Math.random() * 5)]
+                  }}
+                />
+              ))}
+
+              {showExportReminder && !showWelcome && (
+                <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-96 bg-white rounded-xl shadow-2xl p-4 z-40 border border-purple-200">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-1">
+                      <p className="text-sm text-gray-700 mb-2">
+                        Haven't exported in a week. Want to back up your wins?
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => {
+                            exportCSV();
+                            setShowExportReminder(false);
+                          }}
+                          className="px-3 py-1.5 bg-purple-500 text-white rounded-lg text-sm hover:bg-purple-600 transition-colors"
+                        >
+                          Export now
+                        </button>
+                        <button
+                          onClick={() => setShowExportReminder(false)}
+                          className="px-3 py-1.5 bg-gray-100 text-gray-600 rounded-lg text-sm hover:bg-gray-200 transition-colors"
+                        >
+                          Later
+                        </button>
+                        <button
+                          onClick={dismissExportReminder}
+                          className="px-3 py-1.5 text-gray-400 text-sm hover:text-gray-600 transition-colors"
+                        >
+                          Don't remind me
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setShowExportReminder(false)}
+                      className="text-gray-400 hover:text-gray-600"
+                      aria-label="Close"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="max-w-4xl mx-auto relative">
+                {showRecent ? (
+                  <div className="pb-8">
+                    <div className="flex items-center justify-between mb-6 pt-8">
+                      <h2 className="text-2xl font-light text-gray-700">Recently recorded</h2>
+                      <button
+                        onClick={() => setShowRecent(false)}
+                        className="text-gray-500 hover:text-gray-700"
+                        aria-label="Close"
+                      >
+                        <X className="w-6 h-6" />
+                      </button>
+                    </div>
+                    
+                    <p className="text-sm text-gray-500 mb-6 text-center">
+                      Custom wins you've typed. Add the ones you use often to Quick Add.
+                    </p>
+
+                    {visibleRecentWins.length === 0 ? (
+                      <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
+                        <p className="text-gray-400 italic">Nothing here yet. Type a custom win to see it here.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {visibleRecentWins.map((win) => (
+                          <div
+                            key={win.id}
+                            className="bg-white rounded-xl shadow-sm p-4 flex items-center justify-between"
+                          >
+                            <div className="flex-1">
+                              <p className="text-gray-700">{win.text}</p>
+                              <p className="text-xs text-gray-400 mt-1">
+                                Last used: {new Date(win.last_used_at).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <div className="flex gap-2 ml-4 flex-wrap justify-end">
+                              {win.is_pinned ? (
+                                <button
+                                  onClick={() => unpinWinFromQuickAdd(win.text)}
+                                  className="px-3 py-2 bg-purple-100 text-purple-700 rounded-lg text-sm hover:bg-purple-200 transition-colors flex items-center gap-1"
+                                >
+                                  <Star className="w-4 h-4" style={{fill: 'currentColor'}} />
+                                  Added
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => pinWinToQuickAdd(win)}
+                                  className="px-3 py-2 bg-purple-500 text-white rounded-lg text-sm hover:bg-purple-600 transition-colors"
+                                >
+                                  Keep handy
+                                </button>
+                              )}
+                              <button
+                                onClick={() => tuckAwayWin(win)}
+                                className="px-3 py-2 bg-gray-100 text-gray-600 rounded-lg text-sm hover:bg-gray-200 transition-colors"
+                              >
+                                Tuck away
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-center mb-8 pt-8">
+                      <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
+                        <button
+                          onClick={() => setShowMenu(!showMenu)}
+                          className="px-4 py-2 bg-white text-gray-600 rounded-full text-sm hover:bg-purple-50 hover:text-purple-600 transition-colors shadow-sm border border-gray-200"
+                          aria-label="Menu"
+                        >
+                          <Menu className="w-4 h-4 inline mr-2" />
+                          Menu
+                        </button>
+                        
+                        {showMenu && (
+                          <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-10 min-w-[200px]">
+                            <button
+                              onClick={() => {
+                                setGentleMode(!gentleMode);
+                                setShowMenu(false);
+                              }}
+                              className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50"
+                            >
+                              <Sparkles className="w-4 h-4 inline mr-2" />
+                              {gentleMode ? 'Regular mode' : 'Gentle mode'}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setShowHistory(!showHistory);
+                                setShowMenu(false);
+                              }}
+                              className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50"
+                            >
+                              <Calendar className="w-4 h-4 inline mr-2" />
+                              {showHistory ? 'Today' : 'Look back'}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setShowRecent(true);
+                                setShowMenu(false);
+                              }}
+                              className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50"
+                            >
+                              <Inbox className="w-4 h-4 inline mr-2" />
+                              Recently recorded
+                              {visibleRecentWins.length > 0 && (
+                                <span className="ml-2 px-2 py-0.5 bg-purple-100 text-purple-700 rounded-full text-xs">
+                                  {visibleRecentWins.length}
+                                </span>
+                              )}
+                            </button>
+                            <div className="border-t border-gray-100 my-1"></div>
+                            <button
+                              onClick={() => {
+                                exportJSON();
+                                setShowMenu(false);
+                              }}
+                              className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50"
+                            >
+                              Export JSON
+                            </button>
+                            <button
+                              onClick={() => {
+                                exportCSV();
+                                setShowMenu(false);
+                              }}
+                              className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50"
+                            >
+                              Export CSV
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {showHistory && (
+                        <div className="flex items-center justify-center gap-4 mb-4">
+                          <button
+                            onClick={() => changeViewDate(-1)}
+                            className="p-2 hover:bg-white rounded-full transition-colors"
+                            aria-label="Previous day"
+                          >
+                            <ChevronLeft className="w-5 h-5" />
+                          </button>
+                          <span className="text-lg font-medium text-gray-600 min-w-[200px]">
+                            {viewDate.toLocaleDateString('en-US', { 
+                              weekday: 'long', 
+                              month: 'long', 
+                              day: 'numeric' 
+                            })}
+                          </span>
+                          <button
+                            onClick={() => changeViewDate(1)}
+                            disabled={isToday}
+                            className="p-2 hover:bg-white rounded-full transition-colors disabled:opacity-30"
+                            aria-label="Next day"
+                          >
+                            <ChevronRight className="w-5 h-5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {!showHistory && (
+                        <>
+                          <h1 className="text-3xl sm:text-4xl font-light text-gray-700 mb-3">
+                            {viewDate.toLocaleDateString('en-US', { 
+                              weekday: 'long', 
+                              month: 'long', 
+                              day: 'numeric' 
+                            })}
+                          </h1>
+                          <p className="text-lg sm:text-xl text-gray-600 font-light leading-relaxed max-w-lg mx-auto">
+                            {message}
+                          </p>
+                        </>
+                      )}
+
+                      {showHistory && (
+                        <p className="text-sm text-gray-400 italic text-center mb-4">
+                          These are just moments you recorded. They're not the full story of your days.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="bg-white rounded-2xl shadow-lg p-6 sm:p-8 mb-6">
+                      {displayWins.length === 0 ? (
+                        <p className="text-gray-400 text-center py-8 italic">
+                          {isToday ? "When you're ready." : "Nothing recorded for this day"}
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {displayWins.map((win) => (
+                            <div
+                              key={win.id}
+                              className="flex items-start gap-3 p-4 rounded-xl border"
+                              style={{
+                                background: `linear-gradient(to right, ${categoryColors[win.category || 'Other']}15, ${categoryColors[win.category || 'Other']}08)`,
+                                borderColor: `${categoryColors[win.category || 'Other']}40`
+                              }}
+                            >
+                              <div className="flex-shrink-0 mt-0.5">
+                                <div 
+                                  className="w-6 h-6 rounded-full flex items-center justify-center"
+                                  style={{ backgroundColor: categoryColors[win.category || 'Other'] }}
+                                  aria-hidden="true"
+                                >
+                                  <Check className="w-4 h-4 text-white" />
+                                </div>
+                              </div>
+                              <div className="flex-1">
+                                <p className="text-gray-700">{win.text}</p>
+                                <p className="text-xs text-gray-400 mt-1">{win.category || 'Other'}</p>
+                              </div>
+                              {isToday && (
+                                <button
+                                  onClick={() => removeWin(win.id)}
+                                  className="text-gray-300 hover:text-gray-500 transition-colors text-xl leading-none px-2"
+                                  aria-label={`Remove ${win.text}`}
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {isToday && (
+                      <>
+                        {gentleMode ? (
+                          <div className="space-y-6 mb-6">
+                            <p className="text-center text-gray-500 text-sm italic">If you want to. No pressure.</p>
+                            <div className="flex flex-wrap gap-3 justify-center max-w-md mx-auto">
+                              {gentleEssentials.map((win) => (
+                                <button
+                                  key={win}
+                                  onClick={() => addQuickWin(win)}
+                                  className="px-6 py-3 bg-white text-gray-600 rounded-full text-base hover:bg-blue-50 hover:text-blue-600 transition-colors shadow-sm border-2 border-gray-200"
+                                >
+                                  {win}
+                                </button>
+                              ))}
+                              {customWins.map((win) => (
+                                <button
+                                  key={win.text}
+                                  onClick={() => addQuickWin(win.text)}
+                                  className="px-6 py-3 bg-white text-gray-600 rounded-full text-base hover:bg-blue-50 hover:text-blue-600 transition-colors shadow-sm border-2 border-gray-200"
+                                >
+                                  {win.text}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-4 mb-6">
+                            {Object.entries(categories).map(([category, categoryWins]) => (
+                              <div key={category}>
+                                <p className="text-sm text-gray-500 mb-2 text-center font-medium">{category}:</p>
+                                <div className="flex flex-wrap gap-2 justify-center">
+                                  {categoryWins.map((win) => (
+                                    <button
+                                      key={win}
+                                      onClick={() => addQuickWin(win)}
+                                      className="px-4 py-2 bg-white text-gray-600 rounded-full text-sm hover:text-white transition-colors shadow-sm border border-gray-200"
+                                      style={{
+                                        borderColor: `${categoryColors[category]}40`
+                                      }}
+                                      onMouseEnter={(e) => {
+                                        e.target.style.backgroundColor = categoryColors[category];
+                                        e.target.style.color = 'white';
+                                      }}
+                                      onMouseLeave={(e) => {
+                                        e.target.style.backgroundColor = 'white';
+                                        e.target.style.color = '#4b5563';
+                                      }}
+                                    >
+                                      {win}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                            
+                            {customWins.length > 0 && (
+                              <div>
+                                <p className="text-sm text-gray-500 mb-2 text-center font-medium">Your wins:</p>
+                                <div className="flex flex-wrap gap-2 justify-center">
+                                  {customWins.map((win) => (
+                                    <button
+                                      key={win.text}
+                                      onClick={() => addQuickWin(win.text)}
+                                      className="px-4 py-2 bg-white text-gray-600 rounded-full text-sm hover:text-white transition-colors shadow-sm border border-gray-200"
+                                      style={{
+                                        borderColor: `${categoryColors[win.category]}40`
+                                      }}
+                                      onMouseEnter={(e) => {
+                                        e.target.style.backgroundColor = categoryColors[win.category];
+                                        e.target.style.color = 'white';
+                                      }}
+                                      onMouseLeave={(e) => {
+                                        e.target.style.backgroundColor = 'white';
+                                        e.target.style.color = '#4b5563';
+                                      }}
+                                    >
+                                      {win.text}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="text-center">
+                          {!showInput ? (
+                            <button
+                              onClick={() => setShowInput(true)}
+                              className="inline-flex items-center gap-2 px-6 py-3 bg-purple-500 text-white rounded-full hover:bg-purple-600 transition-colors shadow-md"
+                            >
+                              <Plus />
+                              {gentleMode ? 'Something else?' : 'Add your own'}
+                            </button>
+                          ) : (
+                            <div className="bg-white rounded-2xl shadow-lg p-6 max-w-md mx-auto">
+                              <div className="relative">
+                                <input
+                                  type="text"
+                                  value={newWin}
+                                  onChange={handleInputChange}
+                                  onKeyPress={(e) => e.key === 'Enter' && addWin(newWin)}
+                                  placeholder={gentleMode ? "Only if you want to..." : "What did you do today?"}
+                                  className="w-full px-4 py-3 border border-gray-300 rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent text-base"
+                                  autoFocus
+                                  style={{ fontSize: '16px' }}
+                                />
+                                
+                                {showSuggestions && suggestions.length > 0 && (
+                                  <div className="absolute top-full left-0 right-0 bg-white border border-gray-300 rounded-lg shadow-lg mt-1 z-10 max-h-48 overflow-y-auto">
+                                    {suggestions.map((suggestion, index) => (
+                                      <button
+                                        key={index}
+                                        onClick={() => selectSuggestion(suggestion)}
+                                        className="w-full px-4 py-2 text-left hover:bg-purple-50 transition-colors text-gray-700 border-b border-gray-100 last:border-b-0"
+                                      >
+                                        {suggestion}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              
+                              {!gentleMode && (
+                                <select
+                                  onChange={(e) => setSelectedCategory(e.target.value || null)}
+                                  className="w-full px-4 py-3 border border-gray-300 rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent text-base"
+                                  style={{ fontSize: '16px' }}
+                                >
+                                  <option value="">Category (if it matters to you)</option>
+                                  {Object.keys(categories).map(cat => (
+                                    <option key={cat} value={cat}>{cat}</option>
+                                  ))}
+                                  <option value="Other">Other</option>
+                                </select>
+                              )}
+                              <div className="flex gap-2">
+                                <button
+                                  onClick={() => addWin(newWin, selectedCategory)}
+                                  className="flex-1 px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors"
+                                >
+                                  Record
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setShowInput(false);
+                                    setNewWin('');
+                                    setSelectedCategory(null);
+                                    setShowSuggestions(false);
+                                  }}
+                                  className="px-4 py-2 bg-gray-200 text-gray-600 rounded-lg hover:bg-gray-300 transition-colors"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    <div className="text-center mt-12 pb-8">
+                      {displayWins.length > 0 ? (
+                        <p className="text-sm text-gray-400 italic">
+                          {[
+                            "You showed up. That matters.",
+                            "Each thing you did was enough.",
+                            "You took care of yourself today.",
+                            "These moments count.",
+                            "You did what you could. That's everything.",
+                            "Your effort is seen and valued.",
+                            "Today, you chose yourself."
+                          ][Math.floor(Math.random() * 7)]}
+                        </p>
+                      ) : (
+                        isToday && (
+                          <p className="text-sm text-gray-400 italic">
+                            No pressure. When you're ready.
+                          </p>
+                        )
+                      )}
+                      {Object.keys(wins).length > 0 && (
+                        <p className="text-xs text-gray-300 mt-2">
+                          Tracking since {Object.keys(wins).sort()[0]}
+                        </p>
+                      )}
+                      <p className="text-xs text-gray-300 mt-4">
+                        Your data is private and stored only on this device. Export regularly to keep a backup.
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        };
+
+        ReactDOM.render(<DailyWinsApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
